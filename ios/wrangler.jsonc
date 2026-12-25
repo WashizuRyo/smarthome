@@ -3,6 +3,9 @@
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-09-24",
   "workers_dev": true,
+  // 合言葉 SYNC_TOKEN は setup_sync.py が Secret として登録する
+  "durable_objects": { "bindings": [{ "name": "STATE", "class_name": "SharedState" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SharedState"] }],
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",

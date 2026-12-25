@@ -10,11 +10,20 @@ import UserNotifications
 struct ACState: Decodable {
     var power = false, mode = "heat", fan = "auto", v = false, h = false
     var heat = 22.0, cool = 26.0, auto = 0.0, dry = 0.0
+    var at: Double?, by: String?, unsynced: Bool?  // 操作した時刻 (ミリ秒) と機器。共有を始める前のファイルにはない
 
     static func load(_ dir: String) -> ACState {
         guard let d = FileManager.default.contents(atPath: dir + "/state.json"),
               let s = try? JSONDecoder().decode(ACState.self, from: d) else { return ACState() }
         return s
+    }
+    /// 「iPhoneから 18:05」
+    var origin: String {
+        guard let at else { return "最後にMacから送った設定" }
+        let date = Date(timeIntervalSince1970: at / 1000), f = DateFormatter()
+        f.locale = Locale(identifier: "ja_JP")
+        f.dateFormat = Calendar.current.isDateInToday(date) ? "H:mm" : "M/d H:mm"
+        return "\(by == "iphone" ? "iPhone" : "Mac")から \(f.string(from: date))"
     }
     var modeName: String { ["heat": "暖房", "cool": "冷房", "auto": "自動", "dry": "除湿", "blow": "送風"][mode] ?? mode }
     /// 除湿は風量固定、送風は自動・パワフル不可 (ac.py と同じ規則)
@@ -103,14 +112,34 @@ final class Controller: ObservableObject {
     let dir = Bundle.main.object(forInfoDictionaryKey: "ACProjectDir") as? String ?? ""
     @Published var state = ACState()
     @Published var pending = 0
+    @Published var reachable = true  // 最後に共有先とつながったか
     @Published var error: String?
     @Published var badKeys: [String] = []
     @Published var login = SMAppService.mainApp.status == .enabled
     var onChange: (() -> Void)?
     private let queue = DispatchQueue(label: "ac.send")  // 連打しても順番に1つずつ送る
+    private var syncing = false, lastSync = Date.distantPast
 
     init() { state = ACState.load(dir) }
     func reload() { state = ACState.load(dir); onChange?() }
+
+    /// iPhone の操作を取り込む。画面が見えている間は5秒ごと、メニューバーだけのときは30秒ごと
+    func startSync(visible: @escaping () -> Bool) {
+        let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            guard let self, visible() || Date().timeIntervalSince(lastSync) >= 29 else { return }
+            sync()
+        }
+        t.tolerance = 1
+        RunLoop.main.add(t, forMode: .common)
+    }
+    func sync() {
+        guard !syncing, FileManager.default.fileExists(atPath: dir + "/sync.json") else { return }
+        syncing = true; lastSync = Date()
+        DispatchQueue.global(qos: .utility).async { [self] in
+            let (ok, _) = exec(["sync"])
+            DispatchQueue.main.async { [self] in syncing = false; reachable = ok; reload() }
+        }
+    }
 
     func run(_ id: String) {
         guard let a = actions.first(where: { $0.id == id }) else { return }
@@ -268,7 +297,7 @@ struct ContentView: View {
                     .foregroundStyle(s.power ? tint : .secondary)
                 Text(s.tempText).font(.system(size: 60, weight: .light, design: .rounded))
                     .monospacedDigit().opacity(s.power ? 1 : 0.35)
-                Text(c.pending > 0 ? "送信中…" : "最後にMacから送った設定").font(.caption).foregroundStyle(.secondary)
+                Text(c.pending > 0 ? "送信中…" : (s.unsynced == true || !c.reachable ? "未同期・" : "") + s.origin).font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 14) {
                 if let t = meter.temp {
@@ -338,6 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         Meter.shared.onChange = { [weak self] in self?.updateStatus() }
         Meter.shared.start()
         startClock()
+        c.startSync { [weak self] in self?.window.occlusionState.contains(.visible) == true }
         for (c, n) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
                        (NotificationCenter.default, .NSSystemClockDidChange), (NotificationCenter.default, .NSSystemTimeZoneDidChange)] {
             c.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.startClock() }
@@ -346,7 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows f: Bool) -> Bool { showWindow(); return true }
-    func applicationDidBecomeActive(_ n: Notification) { c.reload() }
+    func applicationDidBecomeActive(_ n: Notification) { c.reload(); c.sync() }
 
     // アプリが前面にあるときも通知を出す
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
@@ -354,7 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) { showWindow(); done() }
 
-    @objc func showWindow() { c.reload(); NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
+    @objc func showWindow() { c.reload(); c.sync(); NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
     @objc func menuAction(_ m: NSMenuItem) { c.run(m.representedObject as! String) }
 
     let clock: DateFormatter = {

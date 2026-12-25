@@ -3,6 +3,7 @@ import SwiftUI
 struct RemoteView: View {
     @ObservedObject var remote: Remote
     let openSettings: () -> Void
+    @Environment(\.scenePhase) private var phase
     private var s: ACState { remote.state }
     private var tint: Color { [.heat: .orange, .cool: .blue, .dry: .teal, .auto: .green][s.mode] ?? .gray }
 
@@ -40,6 +41,12 @@ struct RemoteView: View {
             }
             .padding(20)
         }
+        .task(id: phase) {  // 開いたときと、表示している間は5秒ごとに Mac の操作を反映する
+            while phase == .active, !Task.isCancelled {
+                if remote.pending == 0 { await remote.sync() }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
         .sensoryFeedback(.success, trigger: remote.sentCount)
         .sensoryFeedback(trigger: remote.error) { _, e in e == nil ? nil : .error }
     }
@@ -50,11 +57,15 @@ struct RemoteView: View {
                 Text(s.power ? s.mode.name : "停止中").font(.title3.bold()).foregroundStyle(s.power ? tint : .secondary)
                 Text(s.tempText).font(.system(size: 84, weight: .light, design: .rounded)).monospacedDigit()
                     .opacity(s.power ? 1 : 0.35)
-                Text(remote.pending > 0 ? "送信中…" : "最後にこのiPhoneから送った設定").font(.footnote).foregroundStyle(.secondary)
+                Text(remote.pending > 0 ? "送信中…" : origin).font(.footnote).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity)
             Button(action: openSettings) { Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44) }
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("設定")
         }
+    }
+    private var origin: String {
+        let unsynced = remote.server != nil && (remote.saved.unsynced || !remote.reachable)
+        return (unsynced ? "未同期・" : "") + (remote.saved.origin() ?? "最後にこのiPhoneから送った設定")
     }
     private func section<V: View>(_ title: String, @ViewBuilder _ content: () -> V) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -90,6 +101,7 @@ private struct Tile: ButtonStyle {
 struct SetupView: View {
     @ObservedObject var remote: Remote
     let canClose: Bool
+    private let server: SyncServer?
     @Environment(\.dismiss) private var dismiss
     @State private var id: String
     @State private var key: String
@@ -98,7 +110,7 @@ struct SetupView: View {
     @State private var error: String?
 
     init(remote: Remote, link: SetupLink?, canClose: Bool) {
-        self.remote = remote; self.canClose = canClose
+        self.remote = remote; self.canClose = canClose; server = link?.server
         _id = State(initialValue: link?.device.id ?? remote.device?.id ?? "")
         _key = State(initialValue: link?.device.key ?? remote.device?.key ?? "")
         _host = State(initialValue: link?.host ?? Store.host ?? "")
@@ -115,6 +127,9 @@ struct SetupView: View {
                     SecureField("鍵 (local key)", text: $key)
                     field("IPアドレス (空欄なら自動で探す)", $host)
                 } footer: { Text("鍵はこのiPhoneのキーチェーンだけに保存します。") }
+                Section {
+                    LabeledContent("Macとの設定の共有", value: server != nil ? "保存すると始まります" : remote.server != nil ? "オン" : "オフ")
+                }
                 Section {
                     Button { connect() } label: {
                         HStack { Text(busy ? "接続を確認しています…" : "接続して保存"); if busy { Spacer(); ProgressView() } }
@@ -136,7 +151,7 @@ struct SetupView: View {
         busy = true; error = nil
         func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
         Task {
-            do { try await remote.register(TuyaDevice(id: trim(id), key: trim(key)), host: trim(host)); dismiss() }
+            do { try await remote.register(TuyaDevice(id: trim(id), key: trim(key)), host: trim(host), server: server); dismiss() }
             catch { self.error = error.localizedDescription }
             busy = false
         }

@@ -61,6 +61,19 @@ check((try? st { $0.mode = .dry }.applying(.fan(.one))) == nil, "除湿の風量
 let cool = try ACState().applying(.mode(.cool))
 check(cool.state.power && cool.button == 6, "冷房")
 
+// 設定の共有
+let swing = try st { $0.v = true }.applying(.vertical, seen: st())
+check(swing.state.v, "スイングは見えていた設定の逆")
+var mine = SavedState(state: st(), at: 5000, by: "mac")
+check(mine.record == nil, "共有済みなら送らない")
+mine.operated(cool.state, sharing: true, now: 100)
+check(mine.at == 5001 && mine.by == "iphone" && mine.record?.state.mode == .cool, "時計が遅れていても、あとの操作が新しい")
+check(mine.adopting(nil) == mine, "共有先が空なら手元のまま")
+let wire = #"{"state":{"power":true,"mode":"heat","heat":23,"cool":26.5,"auto":0,"dry":-1,"fan":"1","v":false,"h":true},"at":6000,"by":"mac"}"#
+let theirs = mine.adopting(try JSONDecoder().decode(SharedRecord?.self, from: Data(wire.utf8)))
+check(theirs.state.heat == 23 && theirs.state.fan == .one && theirs.by == "mac" && !theirs.unsynced, "相手の設定に合わせる")
+check(theirs.origin()?.hasPrefix("Macから 1/1 ") == true || theirs.origin()?.hasPrefix("Macから 12/31 ") == true, "操作した機器と時刻")
+
 // 通信データ (ダミーの鍵)
 let frames = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: root.appendingPathComponent("ios/Tests/tinytuya-frames.json")))
 let device = TuyaDevice(id: "abcdefghij0123456789zz", key: "0123456789abcdef")
