@@ -23,7 +23,7 @@ function createSource(origin, release) {
     sourceURL: `${origin}/apps.json`,
     apps: [
       {
-        name: "エアコン",
+        name: "Aircon",
         bundleIdentifier: "local.washizu.aircon.ios",
         developerName: "WashizuRyo",
         subtitle: "家のWi-Fiからエアコンを操作",

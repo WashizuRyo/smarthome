@@ -1,0 +1,2 @@
+/* ホーム画面での名前。Info.plist の方は、SideStore が Apple への登録に使うため英数字にする */
+"CFBundleDisplayName" = "エアコン";
