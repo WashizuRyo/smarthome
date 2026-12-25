@@ -16,6 +16,9 @@ xcodebuild -quiet -project Aircon.xcodeproj -scheme Aircon -configuration Releas
 APP=$OUT/derived/Build/Products/Release-iphoneos/Aircon.app
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $APP/Info.plist) == $VERSION ]]
 
+# 日本語だと SideStore でのインストールが appIdName のエラーになる
+[[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' $APP/Info.plist) =~ '^[A-Za-z0-9 ]+$' ]]
+
 rm -rf site; mkdir -p site $OUT/package/Payload
 cp -R $APP $OUT/package/Payload/
 ditto -c -k --sequesterRsrc --keepParent $OUT/package/Payload site/Aircon-$VERSION.ipa
