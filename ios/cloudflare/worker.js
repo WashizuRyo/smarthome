@@ -18,12 +18,12 @@ export default {
 
 function createSource(origin, release) {
   return {
-    name: "エアコン",
+    name: "SmartHome",
     identifier: "local.washizu.aircon.source",
     sourceURL: `${origin}/apps.json`,
     apps: [
       {
-        name: "Aircon",
+        name: "SmartHome",
         bundleIdentifier: "local.washizu.aircon.ios",
         developerName: "WashizuRyo",
         subtitle: "家のWi-Fiからエアコンを操作",
