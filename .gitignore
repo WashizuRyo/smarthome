@@ -1,0 +1,14 @@
+# 鍵や個人の環境に関するもの (公開しない)
+devices.json
+config.json
+state.json
+snapshot.json
+tinytuya.json
+tuya-raw.json
+login_qr.png
+
+.venv/
+__pycache__/
+app/build/
+app/hhkb_fn_before.png
+.DS_Store

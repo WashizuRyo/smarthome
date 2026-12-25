@@ -1,0 +1,3 @@
+tinytuya>=1.17
+tuya-device-sharing-sdk
+qrcode[pil]
