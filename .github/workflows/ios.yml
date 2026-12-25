@@ -1,7 +1,13 @@
 name: iOS
 
-# 自動では動かさない。公開するときだけ手動で実行する
+# main の iPhone アプリが変わったら公開する。main 以外で手動実行すると、ビルドの確認だけする
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 permissions:

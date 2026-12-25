@@ -23,9 +23,17 @@ struct TuyaFrame {
 }
 
 func crc32<S: Sequence>(_ bytes: S) -> UInt32 where S.Element == UInt8 {
-    ~bytes.reduce(~UInt32(0)) { crc, x in
-        (0..<8).reduce(crc ^ UInt32(x)) { c, _ in c & 1 == 1 ? c >> 1 ^ 0xEDB8_8320 : c >> 1 }
+    // 1つの式にまとめると型推論が重く、CI でコンパイルが時間切れになる
+    var crc: UInt32 = 0xFFFF_FFFF
+    for byte in bytes {
+        crc ^= UInt32(byte)
+        for _ in 0..<8 {
+            let carry = crc & 1 == 1
+            crc >>= 1
+            if carry { crc ^= 0xEDB8_8320 }
+        }
     }
+    return ~crc
 }
 
 struct TuyaDevice: Codable, Equatable {
@@ -49,7 +57,7 @@ struct TuyaDevice: Codable, Equatable {
     }
 
     private func frame(_ command: UInt32, _ payload: Data) -> Data {
-        func words(_ w: UInt32...) -> Data { Data(w.flatMap { x in [24, 16, 8, 0].map { UInt8(x >> $0 & 0xFF) } }) }
+        func words(_ w: UInt32...) -> Data { Data(w.flatMap { (x: UInt32) -> [UInt8] in withUnsafeBytes(of: x.bigEndian) { Array($0) } }) }
         let d = words(0x55AA, 1, command, UInt32(payload.count + 8)) + payload
         return d + words(crc32(d), 0xAA55)
     }
