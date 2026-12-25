@@ -32,6 +32,15 @@ enum Store {
         get { UserDefaults.standard.string(forKey: "host") }
         set { UserDefaults.standard.set(newValue, forKey: "host") }
     }
+    /// 使う温湿度計の MAC アドレス。空なら最初に見つかったもの
+    static var meter: String {
+        get { UserDefaults.standard.string(forKey: "meter") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "meter") }
+    }
+    static var reading: Reading? {
+        get { UserDefaults.standard.data(forKey: "reading").flatMap { try? JSONDecoder().decode(Reading.self, from: $0) } }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "reading") }
+    }
     static var saved: SavedState {
         get {
             func read<T: Decodable>(_ key: String) -> T? {
@@ -43,15 +52,17 @@ enum Store {
     }
 }
 
-/// Mac の show_ios_qr.py が出す QR コードの中身: aircon://setup?id=…&key=…&host=…&sync=…&token=… (sync 以降は設定を共有するときだけ)
+/// Mac の show_ios_qr.py が出す QR コードの中身: aircon://setup?id=…&key=…&host=…&meter=…&sync=…&token=…
+/// (meter は温湿度計を指定したとき、sync と token は設定を共有するときだけ)
 struct SetupLink: Identifiable {
-    let id = UUID(), device: TuyaDevice, host: String, server: SyncServer?
+    let id = UUID(), device: TuyaDevice, host: String, meter: String, server: SyncServer?
 
     init?(_ url: URL) {
         guard url.scheme == "aircon", url.host() == "setup",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
         func value(_ n: String) -> String { items.first { $0.name == n }?.value ?? "" }
         device = TuyaDevice(id: value("id"), key: value("key")); host = value("host")
+        meter = Reading.address(value("meter")) == nil ? "" : value("meter")
         let s = SyncServer(url: value("sync"), token: value("token"))
         server = s.isValid ? s : nil
         guard device.isValid else { return nil }
@@ -64,6 +75,7 @@ final class Remote: ObservableObject {
     @Published private(set) var server: SyncServer?
     @Published private(set) var reachable = true  // 最後に共有先とつながったか
     @Published private(set) var device: TuyaDevice?
+    @Published private(set) var meter = Store.meter
     @Published private(set) var pending = 0
     @Published private(set) var sentCount = 0
     @Published var error: String?
@@ -123,11 +135,12 @@ final class Remote: ObservableObject {
     }
 
     /// 接続を確かめてから保存する。送信中の操作と混ざらないよう、同じ順番待ちに入れる
-    func register(_ new: TuyaDevice, host: String, server: SyncServer?) async throws {
+    func register(_ new: TuyaDevice, host: String, meter: String, server: SyncServer?) async throws {
         let previous = last
         let work = Task { 
             await previous?.value
             try await connect(new, host: host)
+            Store.meter = meter; self.meter = meter
             if let server { try Store.save(server); self.server = server; await sync() }
         }
         last = Task { _ = await work.result }

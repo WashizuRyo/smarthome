@@ -33,6 +33,8 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>SwitchBot温湿度計の室温と湿度を読み取って表示するために使います。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>家のWi-Fi内にある赤外線リモコンへ、エアコンの操作を送るために使います。</string>
 	<key>UILaunchScreen</key>

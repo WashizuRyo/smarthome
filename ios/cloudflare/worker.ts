@@ -41,6 +41,10 @@ function createSource(origin: string, release: Release) {
             type: "network",
             usageDescription: "家のWi-Fi内にある赤外線リモコンへ、エアコンの操作を送ります。",
           },
+          {
+            type: "bluetooth",
+            usageDescription: "SwitchBot温湿度計の室温と湿度を読み取って表示します。",
+          },
         ],
         versions: [
           {

@@ -74,6 +74,25 @@ let theirs = mine.adopting(try JSONDecoder().decode(SharedRecord?.self, from: Da
 check(theirs.state.heat == 23 && theirs.state.fan == .one && theirs.by == "mac" && !theirs.unsynced, "相手の設定に合わせる")
 check(theirs.origin()?.hasPrefix("Macから 1/1 ") == true || theirs.origin()?.hasPrefix("Macから 12/31 ") == true, "操作した機器と時刻")
 
+// 室温と湿度
+let mac = "AA:BB:CC:DD:EE:FF", now = Date()
+func advert(_ low: UInt8, _ high: UInt8, _ humidity: UInt8) -> Data {
+    Data([0x69, 0x09, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0, 0, low, high, humidity])
+}
+var room = Reading(advert(0x05, 0x80 | 24, 0x80 | 45), meter: mac)!
+check(room.temp == 24.5 && room.humidity == 45, "室温と湿度")
+check(Reading(advert(3, 2, 45), meter: "")?.temp == -2.3, "氷点下")
+check(Reading(advert(5, 0x98, 45), meter: "AA:BB:CC:DD:EE:00") == nil, "別の温湿度計")
+check(Reading(advert(5, 0x98, 45).prefix(12), meter: mac) == nil && Reading(advert(5, 0x98, 101), meter: mac) == nil, "おかしな値")
+room.at = now - 3000
+check(room.isUsable(openedAt: now, now: now + 900) && !room.isUsable(openedAt: now, now: now + 901), "開いてから15分")
+check(!room.isUsable(openedAt: now + 700, now: now + 700), "1時間より前の値")
+room.at = now + 600
+check(room.isUsable(openedAt: now, now: now + 1500) && !room.isUsable(openedAt: now, now: now + 1501), "読めてから15分")
+let qr = "aircon://setup?id=abcdefghij0123456789zz&key=0123456789abcdef&host="
+check(SetupLink(URL(string: qr + "&meter=AA%3ABB%3ACC%3ADD%3AEE%3AFF")!)?.meter == mac, "QRコードの温湿度計")
+check(SetupLink(URL(string: qr)!)?.meter == "" && SetupLink(URL(string: qr + "&meter=x")!)?.meter == "", "温湿度計の指定なし")
+
 // 通信データ (ダミーの鍵)
 let frames = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: root.appendingPathComponent("ios/Tests/tinytuya-frames.json")))
 let device = TuyaDevice(id: "abcdefghij0123456789zz", key: "0123456789abcdef")

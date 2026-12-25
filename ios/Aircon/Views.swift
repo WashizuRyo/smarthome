@@ -3,6 +3,7 @@ import SwiftUI
 struct RemoteView: View {
     @ObservedObject var remote: Remote
     let openSettings: () -> Void
+    @StateObject private var meter = Meter()
     @Environment(\.scenePhase) private var phase
     private var s: ACState { remote.state }
     private var tint: Color { [.heat: .orange, .cool: .blue, .dry: .teal, .auto: .green][s.mode] ?? .gray }
@@ -11,6 +12,7 @@ struct RemoteView: View {
         ScrollView {
             VStack(spacing: 22) {
                 header
+                RoomView(reading: meter.reading, status: meter.status)
                 if let e = remote.error {
                     Label(e, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,6 +47,14 @@ struct RemoteView: View {
             while phase == .active, !Task.isCancelled {
                 if remote.pending == 0 { await remote.sync() }
                 try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        .task(id: phase == .active ? remote.meter : nil) {  // 室温は開いたときと、表示している間は1分ごとに読む
+            guard phase == .active else { return meter.stop() }
+            meter.start(remote.meter)
+            while !Task.isCancelled {
+                meter.refresh()
+                try? await Task.sleep(for: .seconds(60))
             }
         }
         .sensoryFeedback(.success, trigger: remote.sentCount)
@@ -85,6 +95,38 @@ struct RemoteView: View {
     }
 }
 
+/// 室温と湿度の帯。読めないときは理由を出す
+struct RoomView: View {
+    let reading: Reading?, status: Meter.Status
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        content.lineLimit(1).minimumScaleFactor(0.6).monospacedDigit()
+            .padding(.horizontal, 12).padding(.vertical, 12).frame(maxWidth: .infinity)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+    }
+    @ViewBuilder private var content: some View {
+        if let r = reading {
+            HStack(spacing: 14) {
+                Label(String(format: "室温 %.1f°", r.temp), systemImage: "thermometer.medium")
+                Label("湿度 \(r.humidity)%", systemImage: "humidity")
+                Text(r.at, format: .dateTime.hour().minute()).font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityLabel("\(r.at.formatted(.dateTime.hour().minute()))の値")
+            }
+        } else if status == .denied {
+            Button(action: openPermission) { Label(status.rawValue, systemImage: "gearshape").font(.callout) }
+                .accessibilityHint("iPhoneの設定を開きます")
+        } else {
+            Text(status.rawValue).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+    private func openPermission() {
+        #if os(iOS)
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        #endif
+    }
+}
+
 private struct Tile: ButtonStyle {
     var fill: Color?, height: CGFloat = 52
     @Environment(\.isEnabled) private var enabled
@@ -101,7 +143,7 @@ private struct Tile: ButtonStyle {
 struct SetupView: View {
     @ObservedObject var remote: Remote
     let canClose: Bool
-    private let server: SyncServer?
+    private let server: SyncServer?, meter: String
     @Environment(\.dismiss) private var dismiss
     @State private var id: String
     @State private var key: String
@@ -111,6 +153,7 @@ struct SetupView: View {
 
     init(remote: Remote, link: SetupLink?, canClose: Bool) {
         self.remote = remote; self.canClose = canClose; server = link?.server
+        meter = link.map(\.meter) ?? remote.meter  // 手で入力し直すときは、今の指定のまま
         _id = State(initialValue: link?.device.id ?? remote.device?.id ?? "")
         _key = State(initialValue: link?.device.key ?? remote.device?.key ?? "")
         _host = State(initialValue: link?.host ?? Store.host ?? "")
@@ -151,7 +194,7 @@ struct SetupView: View {
         busy = true; error = nil
         func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
         Task {
-            do { try await remote.register(TuyaDevice(id: trim(id), key: trim(key)), host: trim(host), server: server); dismiss() }
+            do { try await remote.register(TuyaDevice(id: trim(id), key: trim(key)), host: trim(host), meter: meter, server: server); dismiss() }
             catch { self.error = error.localizedDescription }
             busy = false
         }

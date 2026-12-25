@@ -6,7 +6,7 @@ Tuya の Wi-Fi 赤外線リモコンを使って、Mac と iPhone から LAN 内
 - **エアコン.app**: メニューバー常駐の Mac アプリ (SwiftUI / AppKit、Xcode プロジェクト不要)
   - どのアプリを使っていても効くショートカットキー、操作結果の通知
   - SwitchBot 温湿度計の室温・湿度を Bluetooth で直接読んで表示
-- **ios/**: iPhone アプリ (SideStore で配布)。Mac を通さず、リモコン本体へ直接送る
+- **ios/**: iPhone アプリ (SideStore で配布)。Mac を通さず、リモコン本体へ直接送る。室温・湿度も温湿度計から直接読む
 
 エアコンへの操作に Tuya のクラウドは使いません (最初の鍵の取得だけ使います)。Mac と iPhone の設定を共有するときは、設定だけを自分の Cloudflare Workers に置きます。
 
@@ -71,7 +71,9 @@ iOS 17 以降。家の Wi-Fi につないでいるときだけ使えます。Mac
 
 1. SideStore に `https://aircon.<Cloudflareのサブドメイン>.workers.dev/apps.json` をソースとして追加し、インストールする
 2. Mac で `.venv/bin/python show_ios_qr.py` を実行し、表示された QR コードを iPhone のカメラで読み取る
-3. アプリで「接続して保存」を押し、ローカルネットワークの使用を許可する
+3. アプリで「接続して保存」を押し、ローカルネットワークと Bluetooth の使用を許可する
+
+室温・湿度は、温湿度計の電波が届く場所でアプリを開いている間だけ、1分ごとに読みます。`config.json` に MAC アドレスを書いてから QR コードを読み取ると、Mac と同じ温湿度計を使います。書いていなければ、最初に見つかったものを使います。
 
 アクションボタンから開くには (iPhone 15 Pro 以降などのアクションボタンがある機種)、iPhone の「設定」→「アクションボタン」→「ショートカット」で、SmartHome の「リモコンを開く」を選びます。
 
