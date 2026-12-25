@@ -4,8 +4,9 @@
 set -eo pipefail
 cd ${0:A:h}
 if [[ -z $DEVELOPER_DIR && -d /Applications/Xcode.app ]]; then export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi
-xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || { echo "Xcode が見つかりません。App Store から入れて、一度起動してください。" >&2; exit 1; }
 [[ -z $(git status --porcelain) ]] || { echo "コミットしていない変更があります。" >&2; exit 1; }
+[[ $(git rev-parse --is-shallow-repository) == false ]] || { echo "履歴が省かれているため版の番号を決められません。git fetch --unshallow を実行してください。" >&2; exit 1; }
+xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || { echo "Xcode が見つかりません。App Store から入れて、一度起動してください。" >&2; exit 1; }
 
 BUILD=$(git rev-list --count HEAD); VERSION=1.0.$BUILD  # コミットのたびに増える番号
 OUT=$(mktemp -d); trap "rm -rf $OUT" EXIT
