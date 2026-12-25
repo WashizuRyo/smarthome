@@ -1,7 +1,11 @@
-// SideStore の配布ソース。site/ は GitHub Actions が作る
+import { handleState } from "./state.js";
+export { SharedState } from "./state.js";
+
+// SideStore の配布ソースと、設定の共有 (/state)。site/ は build.sh が作る
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/state") return handleState(request, env);
     if (url.pathname === "/release.json") return new Response("Not Found", { status: 404 });
     if (url.pathname !== "/apps.json") return env.ASSETS.fetch(request);
 

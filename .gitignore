@@ -2,6 +2,8 @@
 devices.json
 config.json
 state.json
+state.lock
+sync.json
 snapshot.json
 tinytuya.json
 tuya-raw.json

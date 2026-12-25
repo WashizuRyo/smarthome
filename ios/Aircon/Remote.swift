@@ -3,20 +3,26 @@ import Security
 
 /// 設定の保存。鍵だけはキーチェーンに入れる
 enum Store {
-    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                               kSecAttrService as String: "aircon.device", kSecAttrAccount as String: "ir"]
-    static func loadDevice() -> TuyaDevice? {
-        var r: CFTypeRef?
-        let q = query.merging([kSecReturnData as String: true]) { $1 }
-        guard SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess, let d = r as? Data else { return nil }
-        return try? JSONDecoder().decode(TuyaDevice.self, from: d)
+    private static func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "aircon.device", kSecAttrAccount as String: account]
     }
-    static func save(_ device: TuyaDevice) throws {
+    static func loadDevice() -> TuyaDevice? { load("ir") }
+    static func loadServer() -> SyncServer? { load("sync") }
+    static func save(_ device: TuyaDevice) throws { try save(device, "ir") }
+    static func save(_ server: SyncServer) throws { try save(server, "sync") }
+
+    private static func load<T: Decodable>(_ account: String) -> T? {
+        var r: CFTypeRef?
+        let q = query(account).merging([kSecReturnData as String: true]) { $1 }
+        guard SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess, let d = r as? Data else { return nil }
+        return try? JSONDecoder().decode(T.self, from: d)
+    }
+    private static func save<T: Encodable>(_ item: T, _ account: String) throws {
         // 先に消すと、保存に失敗したとき前の鍵まで失うので、上書きする
-        let value = [kSecValueData as String: try JSONEncoder().encode(device)] as [String: Any]
-        var r = SecItemUpdate(query as CFDictionary, value as CFDictionary)
+        let value = [kSecValueData as String: try JSONEncoder().encode(item)] as [String: Any]
+        var r = SecItemUpdate(query(account) as CFDictionary, value as CFDictionary)
         if r == errSecItemNotFound {
-            let add = query.merging(value) { $1 }
+            let add = query(account).merging(value) { $1 }
                 .merging([kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]) { $1 }
             r = SecItemAdd(add as CFDictionary, nil)
         }
@@ -26,35 +32,59 @@ enum Store {
         get { UserDefaults.standard.string(forKey: "host") }
         set { UserDefaults.standard.set(newValue, forKey: "host") }
     }
-    static var state: ACState {
-        get { UserDefaults.standard.data(forKey: "state").flatMap { try? JSONDecoder().decode(ACState.self, from: $0) } ?? ACState() }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "state") }
+    static var saved: SavedState {
+        get {
+            func read<T: Decodable>(_ key: String) -> T? {
+                UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+            }
+            return read("saved") ?? SavedState(state: read("state") ?? ACState())  // state は共有を始める前の版の保存先
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "saved") }
     }
 }
 
-/// Mac の show_ios_qr.py が出す QR コードの中身: aircon://setup?id=…&key=…&host=…
+/// Mac の show_ios_qr.py が出す QR コードの中身: aircon://setup?id=…&key=…&host=…&sync=…&token=… (sync 以降は設定を共有するときだけ)
 struct SetupLink: Identifiable {
-    let id = UUID(), device: TuyaDevice, host: String
+    let id = UUID(), device: TuyaDevice, host: String, server: SyncServer?
 
     init?(_ url: URL) {
         guard url.scheme == "aircon", url.host() == "setup",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
         func value(_ n: String) -> String { items.first { $0.name == n }?.value ?? "" }
         device = TuyaDevice(id: value("id"), key: value("key")); host = value("host")
+        let s = SyncServer(url: value("sync"), token: value("token"))
+        server = s.isValid ? s : nil
         guard device.isValid else { return nil }
     }
 }
 
 @MainActor
 final class Remote: ObservableObject {
-    @Published private(set) var state: ACState
+    @Published private(set) var saved: SavedState { didSet { if saved != oldValue { Store.saved = saved } } }
+    @Published private(set) var server: SyncServer?
+    @Published private(set) var reachable = true  // 最後に共有先とつながったか
     @Published private(set) var device: TuyaDevice?
     @Published private(set) var pending = 0
     @Published private(set) var sentCount = 0
     @Published var error: String?
     private var last: Task<Void, Never>?
 
-    init(state: ACState = Store.state, device: TuyaDevice? = Store.loadDevice()) { self.state = state; self.device = device }
+    var state: ACState { saved.state }
+
+    init() { saved = Store.saved; device = Store.loadDevice(); server = Store.loadServer() }
+
+    /// 共有されている設定に合わせる。通信中に操作されたら、そちらを優先する
+    func sync(timeout: Double = 5) async {
+        guard let server else { return }
+        let before = saved
+        do {
+            let after = try await server.synced(before, timeout: timeout)
+            reachable = true
+            if saved == before { saved = after }
+        } catch {
+            if !Task.isCancelled { reachable = false }
+        }
+    }
 
     /// 連打しても順番に1つずつ送る
     func run(_ command: Command) {
@@ -65,10 +95,13 @@ final class Remote: ObservableObject {
             await previous?.value
             do {
                 guard let device else { throw Failure("リモコンが登録されていません") }  // 待つ間に登録し直されていたら新しい方
-                let next = try state.applying(command)
+                let seen = state
+                await sync(timeout: 1)  // つながらなくても手元の設定で操作できる
+                let next = try state.applying(command, seen: seen)
                 try await transmit(encodePulses(next.state.signal(button: next.button)), device)
-                state = next.state; Store.state = state
+                saved.operated(next.state, sharing: server != nil)
                 error = nil; sentCount += 1
+                await sync(timeout: 1)
             } catch { self.error = error.localizedDescription }
             pending -= 1
         }
@@ -90,9 +123,13 @@ final class Remote: ObservableObject {
     }
 
     /// 接続を確かめてから保存する。送信中の操作と混ざらないよう、同じ順番待ちに入れる
-    func register(_ new: TuyaDevice, host: String) async throws {
+    func register(_ new: TuyaDevice, host: String, server: SyncServer?) async throws {
         let previous = last
-        let work = Task { await previous?.value; try await connect(new, host: host) }
+        let work = Task { 
+            await previous?.value
+            try await connect(new, host: host)
+            if let server { try Store.save(server); self.server = server; await sync() }
+        }
         last = Task { _ = await work.result }
         try await work.value
     }

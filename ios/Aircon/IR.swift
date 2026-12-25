@@ -50,8 +50,9 @@ struct ACState: Codable, Equatable {
         }
     }
 
-    /// 操作を反映した新しい設定と、送信するボタン種別を返す
-    func applying(_ c: Command) throws -> (state: ACState, button: UInt8) {
+    /// 操作を反映した新しい設定と、送信するボタン種別を返す。
+    /// スイングは、操作した人に見えていた設定 (seen) の逆にする
+    func applying(_ c: Command, seen: ACState? = nil) throws -> (state: ACState, button: UInt8) {
         var s = self
         switch c {
         case .mode(let m): s.mode = m; s.power = true; return (s, m.button)
@@ -64,8 +65,8 @@ struct ACState: Codable, Equatable {
         case .fan(let f):
             guard allows(f) else { throw Failure("\(mode.name)では、その風量にできません") }
             s.fan = f; return (s, 0x11)
-        case .vertical: s.v.toggle(); return (s, 0x07)
-        case .horizontal: s.h.toggle(); return (s, 0x08)
+        case .vertical: s.v = !(seen ?? self).v; return (s, 0x07)
+        case .horizontal: s.h = !(seen ?? self).h; return (s, 0x08)
         case .up: try s.step(1)
         default: try s.step(-1)
         }
