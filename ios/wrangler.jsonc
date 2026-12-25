@@ -1,6 +1,6 @@
 {
   "name": "aircon",
-  "main": "cloudflare/worker.js",
+  "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-09-24",
   "workers_dev": true,
   // 合言葉 SYNC_TOKEN は setup_sync.py が Secret として登録する

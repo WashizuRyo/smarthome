@@ -16,6 +16,7 @@ app/hhkb_fn_before.png
 .DS_Store
 ios/site/
 ios/build/
+ios/cloudflare/runtime.d.ts
 .wrangler/
 DerivedData/
 xcuserdata/

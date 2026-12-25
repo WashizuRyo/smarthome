@@ -100,7 +100,8 @@ ios/test.sh --live    # 本物のリモコン本体との接続も確かめる (
 
 ```sh
 .venv/bin/python test_sync.py            # Mac 側の確認 (通信も送信もしない)
-node --test ios/cloudflare/*.test.mjs    # 共有先の確認
+node --test ios/cloudflare/*.test.ts     # 共有先の確認 (Node.js 22.18 以降)
+(cd ios && npx wrangler@4.136.3 types cloudflare/runtime.d.ts --include-env=false && npx -p typescript@7.1.2 tsc -p cloudflare)  # 共有先の型の確認
 ```
 
 ## 赤外線信号の形式 (HA-S25D-W)

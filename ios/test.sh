@@ -5,5 +5,5 @@ set -e
 HERE=${0:A:h}; OUT=$(mktemp -d); trap "rm -rf $OUT" EXIT
 swiftc -swift-version 5 -o $OUT/test $HERE/Aircon/IR.swift $HERE/Aircon/Tuya.swift $HERE/Aircon/Sync.swift $HERE/Tests/main.swift
 $OUT/test ${HERE:h}
-if (( $+commands[node] )); then node --test $HERE/cloudflare/*.test.mjs; else echo "Node.js がないため、共有先の確認を省きました"; fi
+if (( $+commands[node] )); then node --test $HERE/cloudflare/*.test.ts; else echo "Node.js がないため、共有先の確認を省きました"; fi
 if [[ $1 == --live ]]; then $OUT/test ${2:-${HERE:h}} --live; fi
