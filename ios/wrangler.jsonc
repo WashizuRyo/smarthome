@@ -1,0 +1,11 @@
+{
+  "name": "aircon",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-09-24",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./site",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  }
+}
