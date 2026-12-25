@@ -65,13 +65,15 @@ app/build.sh    # ビルドして ~/Applications に入れる (Command Line Tool
 
 HHKB の Fn は Mac に届かないため、キーマップ変更ツールで Fn+C に PSc、Fn+V に Ins を割り当てると、温度の下げ / 上げに使えます。
 
-## iPhone アプリ
+## iPhone アプリ (SmartHome)
 
 iOS 17 以降。家の Wi-Fi につないでいるときだけ使えます。Mac の電源が切れていても動きます。
 
 1. SideStore に `https://aircon.<Cloudflareのサブドメイン>.workers.dev/apps.json` をソースとして追加し、インストールする
 2. Mac で `.venv/bin/python show_ios_qr.py` を実行し、表示された QR コードを iPhone のカメラで読み取る
 3. アプリで「接続して保存」を押し、ローカルネットワークの使用を許可する
+
+アクションボタンから開くには (iPhone 15 Pro 以降などのアクションボタンがある機種)、iPhone の「設定」→「アクションボタン」→「ショートカット」で、SmartHome の「リモコンを開く」を選びます。
 
 > **QR コードにはリモコン本体の鍵が入っています。人に見せないでください。** 配布する IPA に鍵は入っていません。鍵は iPhone のキーチェーンに保存します。
 

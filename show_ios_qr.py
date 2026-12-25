@@ -21,7 +21,7 @@ def main():
     q = qrcode.QRCode(border=2)
     q.add_data(link(json.loads(f.read_text()), json.loads(s.read_text()) if s.exists() else {}))
     q.print_ascii(invert=True)
-    print("iPhoneのカメラで読み取り、エアコンアプリで開いてください。終わったらこの画面を消してください。")
+    print("iPhoneのカメラで読み取り、SmartHomeアプリで開いてください。終わったらこの画面を消してください。")
 
 if __name__ == "__main__":
     main()
