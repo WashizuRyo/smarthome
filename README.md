@@ -77,7 +77,7 @@ iOS 17 以降。家の Wi-Fi につないでいるときだけ使えます。Mac
 
 > **QR コードにはリモコン本体の鍵が入っています。人に見せないでください。** 配布する IPA に鍵は入っていません。鍵は iPhone のキーチェーンに保存します。
 
-`ios/` の変更を main にマージすると、GitHub Actions が IPA を作って Cloudflare Workers に公開します (Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` が必要)。手動で公開するときは `gh workflow run ios.yml --ref main` を実行するか、Xcode が入った Mac で `npx wrangler login` を済ませ、main で `ios/build.sh --deploy` を実行します。
+公開は手動です。Xcode が入った Mac で `npx wrangler login` を済ませ、main で `ios/build.sh --deploy` を実行すると、IPA を作って Cloudflare Workers に公開します。Xcode がないときは `gh workflow run ios.yml --ref main` で GitHub Actions に任せられます (Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` が必要)。
 
 ```sh
 ios/test.sh           # 信号と通信データの照合 (Xcode 不要)

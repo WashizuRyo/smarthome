@@ -1,13 +1,7 @@
 name: iOS
 
-# main の iPhone アプリが変わったら公開する。main 以外で手動実行すると、ビルドの確認だけする
+# 自動では動かさない (公開は Mac の ios/build.sh --deploy で行う)。main で手動実行すると公開、main 以外ではビルドの確認だけする
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 permissions:
