@@ -1,18 +1,7 @@
 name: iOS
 
+# 自動では動かさない。公開するときだけ手動で実行する
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'ios/**'
-      - 'samples.json'
-      - '.github/workflows/ios.yml'
-  pull_request:
-    paths:
-      - 'ios/**'
-      - 'samples.json'
-      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 permissions:
@@ -66,7 +55,7 @@ jobs:
 
       - name: Generate release metadata
         env:
-          NOTES: ${{ github.event.head_commit.message || format('Manual build of {0}', github.sha) }}
+          NOTES: Build of ${{ github.sha }}
         run: |
           jq -n \
             --arg version "$APP_VERSION" \
@@ -76,7 +65,7 @@ jobs:
             '{version: $version, date: $date, localizedDescription: $notes, size: $size}' > site/release.json
 
       - name: Deploy to Cloudflare Workers
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
