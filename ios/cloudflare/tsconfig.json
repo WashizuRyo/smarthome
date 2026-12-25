@@ -1,0 +1,18 @@
+{
+  // runtime.d.ts は wrangler types が作る (README 参照)。テストは Node.js で動かすので、ここでは確認しない
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["esnext"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["*.ts"],
+  "exclude": ["*.test.ts"]
+}

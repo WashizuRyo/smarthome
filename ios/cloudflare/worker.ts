@@ -1,9 +1,11 @@
-import { handleState } from "./state.js";
-export { SharedState } from "./state.js";
+import { handleState, type Env } from "./state.ts";
+export { SharedState } from "./state.ts";
+
+interface Release { version: string; date: string; localizedDescription: string; size: number }
 
 // SideStore の配布ソースと、設定の共有 (/state)。site/ は build.sh が作る
 export default {
-  async fetch(request, env) {
+  async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/state") return handleState(request, env);
     if (url.pathname === "/release.json") return new Response("Not Found", { status: 404 });
@@ -14,13 +16,13 @@ export default {
       console.error(`Release metadata returned ${response.status}`);
       return Response.json({ error: "SideStore source is temporarily unavailable" }, { status: 503 });
     }
-    return Response.json(createSource(url.origin, await response.json()), {
+    return Response.json(createSource(url.origin, await response.json<Release>()), {
       headers: { "Cache-Control": "no-store" },
     });
   },
-};
+} satisfies ExportedHandler<Env>;
 
-function createSource(origin, release) {
+function createSource(origin: string, release: Release) {
   return {
     name: "SmartHome",
     identifier: "local.washizu.aircon.source",

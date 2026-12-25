@@ -107,7 +107,7 @@ def transmit(data, ip=None):
         sys.exit(f"送信エラー: {r['Error']} ({r.get('Err')})")
     return ip
 
-# --- 設定の保存と、iPhone との共有 (共有先は ios/cloudflare/state.js) ---
+# --- 設定の保存と、iPhone との共有 (共有先は ios/cloudflare/state.ts) ---
 # state.json には設定のほか、ip、操作した時刻 at (ミリ秒)、機器 by、まだ共有できていない印 unsynced を入れる
 def load():
     return json.loads(STATE.read_text()) if STATE.exists() else {}

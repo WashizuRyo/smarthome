@@ -1,6 +1,6 @@
 import Foundation
 
-// Mac との設定の共有。操作した時刻が新しい方を、設定全体として採用する (共有先は ios/cloudflare/state.js)
+// Mac との設定の共有。操作した時刻が新しい方を、設定全体として採用する (共有先は ios/cloudflare/state.ts)
 
 /// 共有先とやり取りする形
 struct SharedRecord: Codable, Equatable {
