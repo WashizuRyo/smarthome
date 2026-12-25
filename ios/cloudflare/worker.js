@@ -39,7 +39,7 @@ function createSource(origin, release) {
         versions: [
           {
             ...release,
-            downloadURL: `${origin}/Aircon.ipa?version=${encodeURIComponent(release.version)}`,
+            downloadURL: `${origin}/Aircon-${encodeURIComponent(release.version)}.ipa`,
             minOSVersion: "17.0",
           },
         ],

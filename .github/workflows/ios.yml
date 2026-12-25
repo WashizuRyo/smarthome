@@ -61,7 +61,7 @@ jobs:
 
           mkdir -p "$RUNNER_TEMP/package/Payload" site
           cp -R "$app" "$RUNNER_TEMP/package/Payload/"
-          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/package/Payload" site/Aircon.ipa
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/package/Payload" "site/Aircon-$APP_VERSION.ipa"
           cp Aircon/Assets.xcassets/AppIcon.appiconset/icon.png cloudflare/index.html site/
 
       - name: Generate release metadata
@@ -72,7 +72,7 @@ jobs:
             --arg version "$APP_VERSION" \
             --arg date "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
             --arg notes "$NOTES" \
-            --argjson size "$(stat -f '%z' site/Aircon.ipa)" \
+            --argjson size "$(stat -f '%z' "site/Aircon-$APP_VERSION.ipa")" \
             '{version: $version, date: $date, localizedDescription: $notes, size: $size}' > site/release.json
 
       - name: Deploy to Cloudflare Workers

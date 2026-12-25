@@ -12,10 +12,14 @@ enum Store {
         return try? JSONDecoder().decode(TuyaDevice.self, from: d)
     }
     static func save(_ device: TuyaDevice) throws {
-        SecItemDelete(query as CFDictionary)
-        let add = query.merging([kSecValueData as String: try JSONEncoder().encode(device),
-                                 kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]) { $1 }
-        let r = SecItemAdd(add as CFDictionary, nil)
+        // 先に消すと、保存に失敗したとき前の鍵まで失うので、上書きする
+        let value = [kSecValueData as String: try JSONEncoder().encode(device)] as [String: Any]
+        var r = SecItemUpdate(query as CFDictionary, value as CFDictionary)
+        if r == errSecItemNotFound {
+            let add = query.merging(value) { $1 }
+                .merging([kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]) { $1 }
+            r = SecItemAdd(add as CFDictionary, nil)
+        }
         guard r == errSecSuccess else { throw Failure("鍵をキーチェーンに保存できません (\(r))") }
     }
     static var host: String? {
@@ -54,12 +58,13 @@ final class Remote: ObservableObject {
 
     /// 連打しても順番に1つずつ送る
     func run(_ command: Command) {
-        guard let device else { return }
+        guard device != nil else { return }
         pending += 1
         let previous = last
         last = Task {
             await previous?.value
             do {
+                guard let device else { throw Failure("リモコンが登録されていません") }  // 待つ間に登録し直されていたら新しい方
                 let next = try state.applying(command)
                 try await transmit(encodePulses(next.state.signal(button: next.button)), device)
                 state = next.state; Store.state = state
@@ -84,12 +89,24 @@ final class Remote: ObservableObject {
         try await device.send(pulses: pulses, to: found)
     }
 
-    /// 接続を確かめてから保存する。host が空なら探す
+    /// 接続を確かめてから保存する。送信中の操作と混ざらないよう、同じ順番待ちに入れる
     func register(_ new: TuyaDevice, host: String) async throws {
+        let previous = last
+        let work = Task { await previous?.value; try await connect(new, host: host) }
+        last = Task { _ = await work.result }
+        try await work.value
+    }
+
+    /// host は前回の値かもしれないので、そこで話せなければ (空のときも) 探す
+    private func connect(_ new: TuyaDevice, host: String) async throws {
         guard new.isValid else { throw Failure("IDは英数字、鍵は16文字で入力してください") }
-        var address = host
-        if address.isEmpty { address = try await new.search() }
-        else if try await !new.answers(at: address) { throw Failure("鍵が合っていません") }
+        var known = false
+        if !host.isEmpty {
+            do { known = try await new.answers(at: host) }
+            catch LinkError.denied { throw LinkError.denied }
+            catch {}
+        }
+        let address = known ? host : try await new.search()
         try Store.save(new)
         Store.host = address
         device = new; error = nil
