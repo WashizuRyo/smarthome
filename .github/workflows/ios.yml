@@ -1,0 +1,86 @@
+name: iOS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ios/**'
+      - 'samples.json'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - 'samples.json'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      APP_VERSION: 1.0.${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+
+      - name: Test
+        run: ./test.sh
+
+      - name: Build unsigned IPA
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Aircon.xcodeproj \
+            -scheme Aircon \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            clean build
+
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/Aircon.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$APP_VERSION"
+
+          mkdir -p "$RUNNER_TEMP/package/Payload" site
+          cp -R "$app" "$RUNNER_TEMP/package/Payload/"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/package/Payload" site/Aircon.ipa
+          cp Aircon/Assets.xcassets/AppIcon.appiconset/icon.png cloudflare/index.html site/
+
+      - name: Generate release metadata
+        env:
+          NOTES: ${{ github.event.head_commit.message || format('Manual build of {0}', github.sha) }}
+        run: |
+          jq -n \
+            --arg version "$APP_VERSION" \
+            --arg date "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+            --arg notes "$NOTES" \
+            --argjson size "$(stat -f '%z' site/Aircon.ipa)" \
+            '{version: $version, date: $date, localizedDescription: $notes, size: $size}' > site/release.json
+
+      - name: Deploy to Cloudflare Workers
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.136.3"
+          workingDirectory: ios
+          command: deploy

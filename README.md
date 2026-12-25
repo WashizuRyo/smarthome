@@ -1,11 +1,12 @@
 # smarthome
 
-Tuya の Wi-Fi 赤外線リモコンを使って、Mac から LAN 内だけでエアコンを操作するツールとアプリです。
+Tuya の Wi-Fi 赤外線リモコンを使って、Mac と iPhone から LAN 内だけでエアコンを操作するツールとアプリです。
 
 - **ac.py**: コマンドラインからエアコンを操作
 - **エアコン.app**: メニューバー常駐の Mac アプリ (SwiftUI / AppKit、Xcode プロジェクト不要)
   - どのアプリを使っていても効くショートカットキー、操作結果の通知
   - SwitchBot 温湿度計の室温・湿度を Bluetooth で直接読んで表示
+- **ios/**: iPhone アプリ (SideStore で配布)。Mac を通さず、リモコン本体へ直接送る
 
 エアコンへの操作に Tuya のクラウドは使いません (最初の鍵の取得だけ使います)。
 
@@ -64,6 +65,23 @@ app/build.sh    # ビルドして ~/Applications に入れる (Command Line Tool
 
 HHKB の Fn は Mac に届かないため、キーマップ変更ツールで Fn+C に PSc、Fn+V に Ins を割り当てると、温度の下げ / 上げに使えます。
 
+## iPhone アプリ
+
+iOS 17 以降。家の Wi-Fi につないでいるときだけ使えます。Mac の電源が切れていても動きます。
+
+1. SideStore に `https://aircon.<Cloudflareのサブドメイン>.workers.dev/apps.json` をソースとして追加し、インストールする
+2. Mac で `.venv/bin/python show_ios_qr.py` を実行し、表示された QR コードを iPhone のカメラで読み取る
+3. アプリで「接続して保存」を押し、ローカルネットワークの使用を許可する
+
+> **QR コードにはリモコン本体の鍵が入っています。人に見せないでください。** 配布する IPA に鍵は入っていません。鍵は iPhone のキーチェーンに保存します。
+
+main に `ios/` の変更を push すると、GitHub Actions が IPA を作って Cloudflare Workers に公開します。リポジトリの Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` が必要です。
+
+```sh
+ios/test.sh           # 信号と通信データの照合 (Xcode 不要)
+ios/test.sh --live    # 本物のリモコン本体との接続も確かめる (赤外線は出さない)
+```
+
 ## 赤外線信号の形式 (HA-S25D-W)
 
 38kHz、先頭 8.9ms / 4.5ms、23バイト (各バイト下位ビットから)。純正リモコンの記録から解読したものです。
@@ -84,5 +102,6 @@ HHKB の Fn は Mac に届かないため、キーマップ変更ツールで Fn
 
 ## 注意
 
-- 赤外線は一方通行なので、表示されるのは「最後に Mac から送った設定」です
+- 赤外線は一方通行なので、表示されるのは「最後にその機器から送った設定」です
+- Mac と iPhone の設定は共有されません。信号には毎回すべての設定が入るため、片方で操作すると、温度や風量もその機器の設定に変わります
 - 非公式のツールです。Tuya、ハイセンス、SwitchBot、PFU とは関係ありません
